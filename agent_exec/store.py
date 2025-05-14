@@ -21,3 +21,12 @@ class ExecutionStore:
         if key is not None:
             self._by_key[key] = execution.id
         return execution, True
+
+    def get(self, execution_id: str) -> Execution | None:
+        return self._by_id.get(execution_id)
+
+    def by_status(self, status: Status) -> list[Execution]:
+        return [e for e in self._by_id.values() if e.status is status]
+
+    def all(self) -> list[Execution]:
+        return list(self._by_id.values())
