@@ -30,3 +30,19 @@ class AuditLog:
         self._sink = sink
         self._clock = clock
         self.sink_failures = 0
+
+    def record(self, execution: Execution, event: str, actor: str, detail: str = "") -> None:
+        entry = AuditEvent(execution.id, event, actor, detail, self._clock())
+        self._events.append(entry)
+        execution.updated_at = entry.at
+        if self._sink is not None:
+            try:
+                self._sink(entry)
+            except Exception:
+                self.sink_failures += 1
+
+    def events(self, execution_id: str) -> list[AuditEvent]:
+        return [e for e in self._events if e.execution_id == execution_id]
+
+    def names(self, execution_id: str) -> list[str]:
+        return [e.event for e in self.events(execution_id)]
