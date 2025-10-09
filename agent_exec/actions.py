@@ -33,3 +33,16 @@ def default_actions() -> dict[str, Action]:
         Action("incident.close", "itil", table, close_incident, restricted=True),
     ]
     return {a.name: a for a in actions}
+
+
+ROUTES = {
+    "comment_on_incident": "incident.add_comment",
+    "reassign_incident": "incident.assign_group",
+    "close_incident": "incident.close",
+}
+
+REQUIRED_PARAMS = {
+    "incident.add_comment": ("sys_id", "text"),
+    "incident.assign_group": ("sys_id", "group"),
+    "incident.close": ("sys_id", "close_code", "close_notes"),
+}
