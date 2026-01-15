@@ -27,3 +27,14 @@ class TaskRouter:
         self._routes = routes
         self._required = required_params
         self._min_confidence = min_confidence
+
+    def route(self, intent: Intent) -> Route:
+        action = self._routes.get(intent.name)
+        if action is None:
+            return Route(None, f"no action for intent {intent.name}")
+        if intent.confidence < self._min_confidence:
+            return Route(None, f"confidence {intent.confidence:.2f} below {self._min_confidence:.2f}")
+        missing = [p for p in self._required.get(action, ()) if p not in intent.params]
+        if missing:
+            return Route(None, f"missing parameters: {', '.join(missing)}")
+        return Route(action)
