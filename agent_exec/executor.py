@@ -36,3 +36,24 @@ class AgentExecutor:
             self._audit.record(execution, "approval_requested", AGENT)
             return execution
         return self._run(execution, action)
+
+    def approve(self, execution: Execution, approver: str) -> Execution:
+        if execution.status is not Status.AWAITING_APPROVAL:
+            raise ValueError("execution is not waiting for approval")
+        decision = self._authz.can_approve(approver, execution)
+        if not decision.allowed:
+            # A bad approval attempt is logged but does not kill the request.
+            self._audit.record(execution, "approval_refused", approver, decision.reason)
+            return execution
+        self._audit.record(execution, "approved", approver)
+        return self._run(execution, self._actions[execution.action])
+
+    def reject(self, execution: Execution, approver: str, reason: str) -> Execution:
+        if execution.status is not Status.AWAITING_APPROVAL:
+            raise ValueError("execution is not waiting for approval")
+        decision = self._authz.can_approve(approver, execution)
+        if not decision.allowed:
+            self._audit.record(execution, "rejection_refused", approver, decision.reason)
+            return execution
+        self._audit.record(execution, "rejected", approver, reason)
+        return self._deny(execution, f"rejected: {reason}")
