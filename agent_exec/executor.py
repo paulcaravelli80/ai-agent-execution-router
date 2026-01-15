@@ -57,3 +57,54 @@ class AgentExecutor:
             return execution
         self._audit.record(execution, "rejected", approver, reason)
         return self._deny(execution, f"rejected: {reason}")
+
+    def escalate(self, execution: Execution, reason: str) -> Execution:
+        """Recovery path: hand the work to a human with the full context."""
+        execution.status, execution.error = Status.ESCALATED, reason
+        self._audit.record(execution, "escalated", AGENT, reason)
+        return self.retry_escalation(execution)
+
+    def retry_escalation(self, execution: Execution) -> Execution:
+        if execution.escalation_ref is not None:
+            return execution
+        try:
+            task = self._api.create(
+                "task",
+                {
+                    "short_description": f"Agent action needs a human: {execution.action}",
+                    "description": f"execution={execution.id} requested_by={execution.requested_by} "
+                    f"attempts={execution.attempts} reason={execution.error}",
+                    "assignment_group": "agent_operations",
+                },
+            )
+            execution.escalation_ref = task["sys_id"]
+            self._audit.record(execution, "escalation_task_created", AGENT, execution.escalation_ref)
+        except (TransientError, PermanentError) as exc:
+            # The escalation target is down too. Keep the state; the sweeper retries.
+            self._audit.record(execution, "escalation_failed", AGENT, str(exc))
+        return execution
+
+    # -- internals ---------------------------------------------------------
+    def _run(self, execution: Execution, action: Action) -> Execution:
+        execution.status = Status.RUNNING
+        while execution.attempts < self._max_attempts:
+            execution.attempts += 1
+            try:
+                execution.result = action.handler(self._api, execution.params)
+                execution.status, execution.error = Status.SUCCEEDED, None
+                self._audit.record(execution, "succeeded", AGENT)
+                return execution
+            except TransientError as exc:
+                execution.error = f"transient: {exc}"
+                self._audit.record(execution, "retry", AGENT, execution.error)
+                if execution.attempts < self._max_attempts:
+                    self._sleep(min(2 ** execution.attempts, 30))
+            except PermanentError as exc:
+                execution.error = f"permanent: {exc}"
+                break
+        return self.escalate(execution, execution.error or "failed")
+
+    def _deny(self, execution: Execution, reason: str) -> Execution:
+        execution.status, execution.error = Status.DENIED, reason
+        self._audit.record(execution, "denied", execution.requested_by, reason)
+        return execution
