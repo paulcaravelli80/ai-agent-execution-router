@@ -28,3 +28,23 @@ class RejectRequest(BaseModel):
 
 def create_app(executor: AgentExecutor, store: ExecutionStore, router: TaskRouter, audit: AuditLog) -> FastAPI:
     app = FastAPI(title="agent-exec")
+
+    def load(execution_id: str) -> Execution:
+        execution = store.get(execution_id)
+        if execution is None:
+            raise HTTPException(404, "execution not found")
+        return execution
+
+    @app.post("/executions", status_code=201)
+    def submit(body: SubmitRequest, response: Response, x_user: str = Header()) -> dict[str, Any]:
+        route = router.route(Intent(body.intent, body.confidence, body.params))
+        candidate = Execution(route.action or UNROUTED, x_user, body.params, body.idempotency_key)
+        execution, created = store.add(candidate)
+        if not created:
+            response.status_code = 200  # replay of an earlier request
+            return execution.to_dict()
+        if route.action is None:
+            executor.escalate(execution, f"routing: {route.reason}")
+        else:
+            executor.submit(execution)
+        return execution.to_dict()
