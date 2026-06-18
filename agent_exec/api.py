@@ -48,3 +48,22 @@ def create_app(executor: AgentExecutor, store: ExecutionStore, router: TaskRoute
         else:
             executor.submit(execution)
         return execution.to_dict()
+
+    @app.get("/executions/{execution_id}")
+    def get(execution_id: str) -> dict[str, Any]:
+        return load(execution_id).to_dict()
+
+    @app.get("/executions/{execution_id}/audit")
+    def audit_trail(execution_id: str) -> list[dict[str, Any]]:
+        load(execution_id)
+        return [vars(e) for e in audit.events(execution_id)]
+
+    @app.post("/executions/{execution_id}/approve")
+    def approve(execution_id: str, x_user: str = Header()) -> dict[str, Any]:
+        execution = load(execution_id)
+        if execution.status is not Status.AWAITING_APPROVAL:
+            raise HTTPException(409, f"execution is {execution.status.value}")
+        executor.approve(execution, x_user)
+        if execution.status is Status.AWAITING_APPROVAL:
+            raise HTTPException(403, "not allowed to approve this execution")
+        return execution.to_dict()
