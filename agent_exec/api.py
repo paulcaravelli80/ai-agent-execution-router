@@ -67,3 +67,15 @@ def create_app(executor: AgentExecutor, store: ExecutionStore, router: TaskRoute
         if execution.status is Status.AWAITING_APPROVAL:
             raise HTTPException(403, "not allowed to approve this execution")
         return execution.to_dict()
+
+    @app.post("/executions/{execution_id}/reject")
+    def reject(execution_id: str, body: RejectRequest, x_user: str = Header()) -> dict[str, Any]:
+        execution = load(execution_id)
+        if execution.status is not Status.AWAITING_APPROVAL:
+            raise HTTPException(409, f"execution is {execution.status.value}")
+        executor.reject(execution, x_user, body.reason)
+        if execution.status is Status.AWAITING_APPROVAL:
+            raise HTTPException(403, "not allowed to reject this execution")
+        return execution.to_dict()
+
+    return app
