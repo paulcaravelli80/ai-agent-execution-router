@@ -64,3 +64,18 @@ def test_rejection_denies_and_keeps_the_reason(executor, api, audit):
     executor.reject(ex, "omar", "customer has not confirmed")
     assert ex.status is Status.DENIED and "customer has not confirmed" in ex.error
     assert api.calls == []
+
+
+def test_failing_audit_sink_does_not_block_execution(api):
+    from agent_exec.actions import default_actions
+    from agent_exec.audit import AuditLog
+    from agent_exec.executor import AgentExecutor
+    from agent_exec.policy import Authorizer
+
+    def broken_sink(_event):
+        raise RuntimeError("log pipeline down")
+
+    audit = AuditLog(sink=broken_sink)
+    executor = AgentExecutor(api, default_actions(), Authorizer(lambda _: {"itil"}), audit)
+    ex = executor.submit(Execution("incident.add_comment", "dana", COMMENT))
+    assert ex.status is Status.SUCCEEDED and audit.sink_failures == 2
