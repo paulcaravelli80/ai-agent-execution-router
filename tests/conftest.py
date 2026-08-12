@@ -54,3 +54,24 @@ def api() -> FakeTableApi:
 @pytest.fixture
 def clock() -> Clock:
     return Clock()
+
+
+@pytest.fixture
+def audit(clock: Clock) -> AuditLog:
+    return AuditLog(clock=clock)
+
+
+@pytest.fixture
+def executor(api: FakeTableApi, audit: AuditLog) -> AgentExecutor:
+    authorizer = Authorizer(lambda user: ROLES.get(user, set()))
+    return AgentExecutor(api, default_actions(), authorizer, audit, sleep=lambda _: None)
+
+
+@pytest.fixture
+def store() -> ExecutionStore:
+    return ExecutionStore()
+
+
+@pytest.fixture
+def router() -> TaskRouter:
+    return TaskRouter(ROUTES, REQUIRED_PARAMS)
