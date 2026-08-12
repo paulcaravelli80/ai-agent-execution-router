@@ -27,3 +27,17 @@ class FakeTableApi:
             raise self.create_failures.pop(0)
         self.calls.append(("create", table, record))
         return {"sys_id": f"{table}-{len(self.calls)}"}
+
+    def update(self, table: str, sys_id: str, fields: dict[str, Any]) -> dict[str, Any]:
+        if self.update_failures:
+            raise self.update_failures.pop(0)
+        self.calls.append(("update", table, fields))
+        return {"sys_id": sys_id, **fields}
+
+    def find(self, table: str, query: str, fields: list[str], limit: int = 10) -> list[dict[str, Any]]:
+        return []
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = 1_000.0
