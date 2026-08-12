@@ -41,3 +41,16 @@ class FakeTableApi:
 class Clock:
     def __init__(self) -> None:
         self.now = 1_000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+@pytest.fixture
+def api() -> FakeTableApi:
+    return FakeTableApi()
+
+
+@pytest.fixture
+def clock() -> Clock:
+    return Clock()
