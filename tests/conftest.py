@@ -12,3 +12,18 @@ from agent_exec.router import TaskRouter
 from agent_exec.store import ExecutionStore
 
 ROLES = {"dana": {"itil"}, "omar": {"itil", "approver"}, "lee": {"approver"}, "guest": set()}
+
+
+class FakeTableApi:
+    """Records calls. `update_failures` and `create_failures` are raised in order."""
+
+    def __init__(self) -> None:
+        self.update_failures: list[Exception] = []
+        self.create_failures: list[Exception] = []
+        self.calls: list[tuple[str, str, dict[str, Any]]] = []
+
+    def create(self, table: str, record: dict[str, Any]) -> dict[str, Any]:
+        if self.create_failures:
+            raise self.create_failures.pop(0)
+        self.calls.append(("create", table, record))
+        return {"sys_id": f"{table}-{len(self.calls)}"}
