@@ -57,3 +57,16 @@ def test_restricted_action_approval_flow_over_http(http, api):
 
     trail = [e["event"] for e in http.get(f"{url}/audit").json()]
     assert trail == ["authorized", "approval_requested", "approval_refused", "approval_refused", "approved", "succeeded"]
+
+
+def test_reject_requires_a_reason(http):
+    created = submit(http, "dana", "close_incident", CLOSE).json()
+    url = f"/executions/{created['id']}/reject"
+    assert http.post(url, json={"reason": ""}, headers={"X-User": "lee"}).status_code == 422
+    assert http.post(url, json={"reason": "no thanks"}, headers={"X-User": "guest"}).status_code == 403
+    res = http.post(url, json={"reason": "not confirmed by customer"}, headers={"X-User": "lee"})
+    assert res.json()["status"] == "denied"
+
+
+def test_unknown_execution_is_404(http):
+    assert http.get("/executions/nope").status_code == 404
