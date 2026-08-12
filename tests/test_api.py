@@ -29,3 +29,31 @@ def test_replayed_idempotency_key_does_not_run_the_action_twice(http, api):
     second = submit(http, "dana", "comment_on_incident", COMMENT, key="k-1")
     assert (first.status_code, second.status_code) == (201, 200)
     assert first.json()["id"] == second.json()["id"] and len(api.calls) == 1
+
+
+def test_missing_identity_header_is_rejected(http):
+    assert http.post("/executions", json={"intent": "x", "confidence": 1}).status_code == 422
+
+
+def test_unroutable_intent_is_escalated_to_a_human(http, api):
+    res = submit(http, "dana", "close_incident", CLOSE, confidence=0.3)
+    body = res.json()
+    assert body["status"] == "escalated" and body["error"].startswith("routing: confidence")
+    assert api.calls[0][:2] == ("create", "task")
+
+
+def test_restricted_action_approval_flow_over_http(http, api):
+    created = submit(http, "dana", "close_incident", CLOSE).json()
+    assert created["status"] == "awaiting_approval" and api.calls == []
+    url = f"/executions/{created['id']}"
+
+    assert http.post(f"{url}/approve", headers={"X-User": "dana"}).status_code == 403  # own request
+    assert http.post(f"{url}/approve", headers={"X-User": "guest"}).status_code == 403  # no role
+    assert api.calls == []
+
+    approved = http.post(f"{url}/approve", headers={"X-User": "lee"})
+    assert approved.status_code == 200 and approved.json()["status"] == "succeeded"
+    assert http.post(f"{url}/approve", headers={"X-User": "lee"}).status_code == 409  # already done
+
+    trail = [e["event"] for e in http.get(f"{url}/audit").json()]
+    assert trail == ["authorized", "approval_requested", "approval_refused", "approval_refused", "approved", "succeeded"]
