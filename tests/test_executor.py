@@ -14,3 +14,18 @@ def test_unauthorized_user_is_denied_and_nothing_is_called(executor, api, audit)
 def test_unknown_action_is_denied(executor, api):
     ex = executor.submit(Execution("incident.delete", "dana", {}))
     assert ex.status is Status.DENIED and ex.error == "unknown action"
+
+
+def test_transient_failure_is_retried_then_succeeds(executor, api, audit):
+    api.update_failures = [TransientError("503"), TransientError("503")]
+    ex = executor.submit(Execution("incident.add_comment", "dana", COMMENT))
+    assert ex.status is Status.SUCCEEDED and ex.attempts == 3 and ex.error is None
+    assert audit.names(ex.id) == ["authorized", "retry", "retry", "succeeded"]
+
+
+def test_exhausted_retries_escalate_to_a_human_task(executor, api):
+    api.update_failures = [TransientError("503")] * 3
+    ex = executor.submit(Execution("incident.add_comment", "dana", COMMENT))
+    assert ex.status is Status.ESCALATED and ex.escalation_ref is not None
+    kind, table, record = api.calls[-1]
+    assert (kind, table) == ("create", "task") and ex.id in record["description"]
