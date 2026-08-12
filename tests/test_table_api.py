@@ -45,3 +45,23 @@ def test_find_sends_sysparm_query_fields_and_limit():
     assert session.requests[0][2]["params"] == {
         "sysparm_query": "active=true^priority=1", "sysparm_fields": "number,state", "sysparm_limit": 5,
     }
+
+
+@pytest.mark.parametrize("status", [429, 500, 503])
+def test_throttling_and_server_errors_are_transient(status):
+    c, _ = client(FakeResponse(status))
+    with pytest.raises(TransientError):
+        c.create("task", {})
+
+
+def test_network_failure_is_transient():
+    c, _ = client(requests.ConnectionError("reset"))
+    with pytest.raises(TransientError):
+        c.create("task", {})
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 404])
+def test_client_errors_are_permanent(status):
+    c, _ = client(FakeResponse(status, text="denied by ACL"))
+    with pytest.raises(PermanentError, match="denied by ACL"):
+        c.update("incident", "abc", {})
