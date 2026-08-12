@@ -44,3 +44,23 @@ def test_restricted_action_waits_for_approval_and_runs_after_it(executor, api, a
     executor.approve(ex, "omar")
     assert ex.status is Status.SUCCEEDED and api.calls[0][2]["state"] == "7"
     assert audit.names(ex.id) == ["authorized", "approval_requested", "approved", "succeeded"]
+
+
+def test_requester_cannot_approve_own_restricted_action(executor, api, audit):
+    ex = executor.submit(Execution("incident.close", "omar", CLOSE))
+    executor.approve(ex, "omar")
+    assert ex.status is Status.AWAITING_APPROVAL and api.calls == []
+    assert audit.names(ex.id)[-1] == "approval_refused"
+
+
+def test_user_without_approver_role_cannot_approve(executor, api):
+    ex = executor.submit(Execution("incident.close", "omar", CLOSE))
+    executor.approve(ex, "dana")
+    assert ex.status is Status.AWAITING_APPROVAL and api.calls == []
+
+
+def test_rejection_denies_and_keeps_the_reason(executor, api, audit):
+    ex = executor.submit(Execution("incident.close", "dana", CLOSE))
+    executor.reject(ex, "omar", "customer has not confirmed")
+    assert ex.status is Status.DENIED and "customer has not confirmed" in ex.error
+    assert api.calls == []
