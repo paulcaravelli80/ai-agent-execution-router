@@ -11,3 +11,19 @@ class FakeResponse:
 
     def json(self):
         return self._payload
+
+
+class FakeSession:
+    def __init__(self, outcome):
+        self.headers, self.outcome, self.requests = {}, outcome, []
+
+    def request(self, method, url, **kwargs):
+        self.requests.append((method, url, kwargs))
+        if isinstance(self.outcome, Exception):
+            raise self.outcome
+        return self.outcome
+
+
+def client(outcome):
+    session = FakeSession(outcome)
+    return ServiceNowTableClient("dev12345", "tok", session=session), session
