@@ -29,3 +29,18 @@ def test_exhausted_retries_escalate_to_a_human_task(executor, api):
     assert ex.status is Status.ESCALATED and ex.escalation_ref is not None
     kind, table, record = api.calls[-1]
     assert (kind, table) == ("create", "task") and ex.id in record["description"]
+
+
+def test_permanent_failure_escalates_without_retrying(executor, api):
+    api.update_failures = [PermanentError("403 ACL")]
+    ex = executor.submit(Execution("incident.add_comment", "dana", COMMENT))
+    assert ex.status is Status.ESCALATED and ex.attempts == 1
+    assert ex.error.startswith("permanent")
+
+
+def test_restricted_action_waits_for_approval_and_runs_after_it(executor, api, audit):
+    ex = executor.submit(Execution("incident.close", "dana", CLOSE))
+    assert ex.status is Status.AWAITING_APPROVAL and api.calls == []
+    executor.approve(ex, "omar")
+    assert ex.status is Status.SUCCEEDED and api.calls[0][2]["state"] == "7"
+    assert audit.names(ex.id) == ["authorized", "approval_requested", "approved", "succeeded"]
