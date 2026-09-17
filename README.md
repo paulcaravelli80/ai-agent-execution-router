@@ -33,3 +33,24 @@ agent_exec/
   diagnostics.py  groups failures by downstream dependency
 tests/            34 tests, no network
 ```
+
+## Design notes
+
+- A restricted action never runs on the agent's own authority. It waits for a
+  human with the approver role, and the requester cannot approve their own
+  request.
+- Errors are split into transient (429, 5xx, network) and permanent (other
+  4xx). Transient errors are retried with backoff; permanent ones are not.
+- An action that cannot complete becomes a task for a human, carrying the
+  execution id and the error. If creating that task also fails, the sweeper
+  retries it, so nothing is dropped silently.
+- A repeated idempotency key returns the first execution, so a client retry
+  cannot run the same action twice.
+- A low-confidence or incomplete agent intent is routed to a human before any
+  API call is made.
+
+## Limits
+
+- The store and audit log are in memory. A deployment would back them with tables.
+- Identity comes from an `X-User` header that an API gateway is assumed to set.
+- The Table API client is tested with a fake HTTP session, not a live instance.
